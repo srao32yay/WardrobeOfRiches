@@ -21,6 +21,16 @@
 import time       # lets us pause (time.sleep) so the typing effect works
 import random     # lets us pick random numbers (for LOVE/MEH/DISLIKE luck)
 import textwrap   # lets us cut long sentences into neat short lines
+import json       # turns Python lists/dictionaries into text for the web page
+
+# "pyscript" only exists when the game runs in a web browser. there, it
+# gives us "window", which lets the game update the inventory panel on
+# the side of the page. in a normal terminal the import fails, so we set
+# window to None and the game simply skips the panel.
+try:
+    from pyscript import window
+except ImportError:
+    window = None
 
 # ------- colors -------
 # these strings are "ANSI escape codes". when a terminal prints one, it
@@ -152,6 +162,12 @@ def ask(prompt):
     # (the prompt goes INSIDE input() instead of being printed first,
     # because the browser version of the terminal redraws the typing
     # line and would erase a prompt that was printed separately)
+
+    # right before the player types is a good moment to refresh the
+    # inventory panel, since every change to the game happens before
+    # the next question is asked (does nothing in a normal terminal)
+    update_side_panel()
+
     answer = input(BLUE + prompt)
 
     # now that they're done, turn the color back to normal
@@ -159,6 +175,40 @@ def ask(prompt):
 
     # send the typed text back to whoever called ask()
     return answer
+
+
+# ------- the inventory panel (web version only) -------
+# sends the current money, day, clothes and listings to the web page,
+# which shows them in the panel next to the game. it uses variables
+# (money, clothes, ...) that are created further down the file. that's
+# fine, because this function only runs after they exist.
+
+def update_side_panel():
+
+    # in a normal terminal there is no web page, so do nothing
+    if window is None:
+        return
+
+    # one dictionary holding everything the panel shows
+    state = {
+        "money": money,
+        "space": len(clothes),
+        "max_clothes": max_clothes,
+        "day": game_day,
+        "clothes": clothes,
+        "listings": [
+            {
+                "name": listing["item"]["name"],
+                "price": listing["price"],
+                "days_left": listing["days_left"]
+            }
+            for listing in pending_listings
+        ]
+    }
+
+    # json.dumps turns the dictionary into text, which the page's
+    # updateInventory() function (in index.html) reads and displays
+    window.updateInventory(json.dumps(state))
 
 
 # ------- intro -------
@@ -349,6 +399,10 @@ def show_inventory():
     # "\n".join(rows) glues all the rows together with a line break
     # between each one. the whole box is printed in purple.
     print("\n" + PURPLE + "\n".join(rows) + RESET + "\n")
+
+    # keep the web page's inventory panel in sync too (this matters at
+    # the very end of the game, when no more questions are asked)
+    update_side_panel()
 
 
 # ------- viewing the closet -------
